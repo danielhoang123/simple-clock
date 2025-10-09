@@ -1,0 +1,13 @@
+{
+    "files.associations": {
+        "xlocinfo": "cpp",
+        "xstring": "cpp",
+        "deque": "cpp",
+        "initializer_list": "cpp",
+        "list": "cpp",
+        "regex": "cpp",
+        "vector": "cpp",
+        "xhash": "cpp",
+        "xutility": "cpp"
+    }
+}
