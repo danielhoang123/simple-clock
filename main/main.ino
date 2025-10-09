@@ -276,6 +276,39 @@ void wifiManagerServerStart()
   server.begin();
 }
 
+void drawRectangleBorderFromDiagonals(int x, int y, int w, int h, int stepDelay = 10)
+{
+  int x1 = x;
+  int y1 = y;
+  int x2 = x + w - 1;
+  int y2 = y + h - 1;
+
+  int top = y1;
+  int bottom = y2;
+  int left = x1;
+  int right = x2;
+
+  int steps = (w + h) / 2; // Tổng số bước
+
+  for (int i = 0; i <= steps; i++)
+  {
+    // Vẽ từ góc trên trái → theo chiều kim đồng hồ
+    if (i < w)
+    {
+      display.drawPixel(left + i, top, SH110X_WHITE);     // cạnh trên
+      display.drawPixel(right - i, bottom, SH110X_WHITE); // cạnh dưới
+    }
+    if (i < h)
+    {
+      display.drawPixel(right, top + i, SH110X_WHITE);   // cạnh phải
+      display.drawPixel(left, bottom - i, SH110X_WHITE); // cạnh trái
+    }
+
+    display.display();
+    delay(stepDelay);
+  }
+}
+
 void drawESP(int eY, int sY, int pY)
 {
   display.clearDisplay();
@@ -284,17 +317,17 @@ void drawESP(int eY, int sY, int pY)
 
   if (showE)
   {
-    display.setCursor(10, eY);
+    display.setCursor(12, eY);
     display.write('E');
   }
   if (showS)
   {
-    display.setCursor(40, sY);
+    display.setCursor(27, sY);
     display.write('S');
   }
   if (showP)
   {
-    display.setCursor(70, pY);
+    display.setCursor(42, pY);
     display.write('P');
   }
 
@@ -324,7 +357,7 @@ void dropChar(char c, int x, int targetY, int dropSpeed, bool *flagToSet)
 }
 
 // Hiển thị chữ "Clock" với hiệu ứng fade-in từng ký tự
-void fadeInText(const char *text, int x, int y, int delayPerChar, int textSize = 1)
+void fadeInText(const char *text, int x, int y, int delayPerChar, int textSize = 2)
 {
   display.setTextSize(textSize);
   display.setTextColor(SH110X_WHITE);
@@ -346,12 +379,25 @@ void oledBegin()
 
   // Rơi từng chữ "ESP"
   dropChar('E', 10, 20, 2, &showE);
-  dropChar('S', 40, 20, 2, &showS);
-  dropChar('P', 70, 20, 2, &showP);
+  dropChar('S', 23, 20, 2, &showS);
+  dropChar('P', 36, 20, 2, &showP);
 
   // Hiện "Clock" ngay bên phải chữ "P"
   delay(300);
-  fadeInText("Clock", 70 + 18, 26, 150, 1); // nằm cạnh P, size nhỏ hơn
+  fadeInText("Clock", 61, 20, 150, 2); // nằm cạnh P, size nhỏ hơn
+
+
+  // Giả sử bạn đã hiển thị xong chữ ESP Clock ở đây
+  // Và muốn vẽ khung rỗng bao quanh nó
+
+  // Vị trí khung chữ nhật bao quanh dòng chữ
+  int rectX = 6;
+  int rectY = 16;
+  int rectW = 116;
+  int rectH = 30;
+
+  // Vẽ hiệu ứng khung rỗng từ 2 góc chéo
+  drawRectangleBorderFromDiagonals(rectX, rectY, rectW, rectH, 15);
 }
 
 void oledWifiManagerScreen()
