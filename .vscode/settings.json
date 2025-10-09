@@ -8,6 +8,7 @@
         "regex": "cpp",
         "vector": "cpp",
         "xhash": "cpp",
-        "xutility": "cpp"
+        "xutility": "cpp",
+        "type_traits": "cpp"
     }
 }

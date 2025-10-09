@@ -14,14 +14,22 @@
 #include <Adafruit_GFX.h>
 #include <Adafruit_SH110X.h>
 
+#include "time.h"
+
+const char *ntpServer1 = "pool.ntp.org";
+const char *ntpServer2 = "time.google.com";
+const char *ntpServer3 = "time.windows.com";
+
+const long gmtOffset_sec = 25200;
+const int daylightOffset_sec = 0;
 
 /* Uncomment the initialize the I2C address , uncomment only one, If you get a totally blank screen try the other*/
-#define I2C_ADDRESS 0x3c //initialize with the I2C addr 0x3C Typically eBay OLED's
-//#define i2c_Address 0x3d //initialize with the I2C addr 0x3D Typically Adafruit OLED's
+#define I2C_ADDRESS 0x3c // initialize with the I2C addr 0x3C Typically eBay OLED's
+// #define i2c_Address 0x3d //initialize with the I2C addr 0x3D Typically Adafruit OLED's
 
 #define SCREEN_WIDTH 128 // OLED display width, in pixels
 #define SCREEN_HEIGHT 64 // OLED display height, in pixels
-#define OLED_RESET -1   //   QT-PY / XIAO
+#define OLED_RESET -1    //   QT-PY / XIAO
 Adafruit_SH1106G display = Adafruit_SH1106G(SCREEN_WIDTH, SCREEN_HEIGHT, &Wire, OLED_RESET);
 
 AsyncWebServer server(80);
@@ -55,6 +63,10 @@ IPAddress subnet(255, 255, 0, 0);
 // Timer variables
 unsigned long previousMillis = 0;
 const long interval = 10000; // interval to wait for Wi-Fi connection (milliseconds)
+
+bool showE = false;
+bool showS = false;
+bool showP = false;
 
 // Initialize LittleFS
 void initLittleFS()
@@ -151,11 +163,16 @@ void setup()
 
   // Serial port for debugging purposes
   Serial.begin(115200);
-  
-  while(!Serial);
+
+  while (!Serial)
+    ;
 
   oledBegin();
-
+  delay(2000);
+  obtainTimeSuccess();
+  delay(2000);
+  obtainTimeFail();
+  delay(2000);
   initLittleFS();
 
   // Load values saved in LittleFS
@@ -188,26 +205,32 @@ void setup()
     //   request->send(LittleFS, "/index.html", "text/html", false, processor);
     // });
     // server.begin();
+
+    // Init and get the time
+    // configTime(gmtOffset_sec, daylightOffset_sec, ntpServer1, ntpServer2, ntpServer3);
+    // printLocalTime();
   }
   else
   {
-    // Connect to Wi-Fi network with SSID and password
-    Serial.println("Setting AP (Access Point)");
-    // NULL sets an open Access Point
-    WiFi.softAP("Hshop-Clock-WiFi-Manager", NULL);
+    oledWifiManagerScreen();
+    wifiManagerServerStart();
+  }
+}
 
-    IPAddress IP = WiFi.softAPIP();
-    Serial.print("AP IP address: ");
-    Serial.println(IP);
+void loop()
+{
+}
 
-    // Web Server Root URL
-    server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
-              { request->send(LittleFS, "/wifimanager.html", "text/html"); });
+void wifiManagerServerStart()
+{
+  // Web Server Root URL
+  server.on("/", HTTP_GET, [](AsyncWebServerRequest *request)
+            { request->send(LittleFS, "/wifimanager.html", "text/html"); });
 
-    server.serveStatic("/", LittleFS, "/");
+  server.serveStatic("/", LittleFS, "/");
 
-    server.on("/", HTTP_POST, [](AsyncWebServerRequest *request)
-              {
+  server.on("/", HTTP_POST, [](AsyncWebServerRequest *request)
+            {
       int params = request->params();
       for (int i = 0; i < params; i++) {
         const AsyncWebParameter *p = request->getParam(i);
@@ -250,26 +273,276 @@ void setup()
       request->send(200, "text/plain", "Done. ESP will restart, connect to your router and go to IP address: " + ip);
       delay(3000);
       ESP.restart(); });
-    // server.begin();
+  server.begin();
+}
+
+void drawESP(int eY, int sY, int pY)
+{
+  display.clearDisplay();
+  display.setTextSize(2);
+  display.setTextColor(SH110X_WHITE);
+
+  if (showE)
+  {
+    display.setCursor(10, eY);
+    display.write('E');
+  }
+  if (showS)
+  {
+    display.setCursor(40, sY);
+    display.write('S');
+  }
+  if (showP)
+  {
+    display.setCursor(70, pY);
+    display.write('P');
+  }
+
+  display.display();
+}
+
+// Vẽ chữ rơi từ trên xuống
+void dropChar(char c, int x, int targetY, int dropSpeed, bool *flagToSet)
+{
+  for (int y = -10; y <= targetY; y += dropSpeed)
+  {
+    if (c == 'E')
+      showE = true;
+    if (c == 'S')
+      showS = true;
+    if (c == 'P')
+      showP = true;
+    drawESP(
+        c == 'E' ? y : 20,
+        c == 'S' ? y : 20,
+        c == 'P' ? y : 20);
+    delay(30);
+  }
+  *flagToSet = true;   // Đánh dấu chữ này đã hiển thị xong
+  drawESP(20, 20, 20); // Vẽ lại lần cuối để đảm bảo giữ nguyên
+  delay(100);
+}
+
+// Hiển thị chữ "Clock" với hiệu ứng fade-in từng ký tự
+void fadeInText(const char *text, int x, int y, int delayPerChar, int textSize = 1)
+{
+  display.setTextSize(textSize);
+  display.setTextColor(SH110X_WHITE);
+  for (int i = 0; text[i] != '\0'; i++)
+  {
+    display.setCursor(x + i * 6 * textSize, y);
+    display.write(text[i]);
+    display.display();
+    delay(delayPerChar);
   }
 }
 
-void loop()
+void oledBegin()
 {
-}
 
-void oledBegin(){
-  
   display.begin(I2C_ADDRESS, true); // Address 0x3C default
   display.clearDisplay();
+  display.setTextWrap(false);
 
-  // text display tests
-  display.setTextSize(2);
+  // Rơi từng chữ "ESP"
+  dropChar('E', 10, 20, 2, &showE);
+  dropChar('S', 40, 20, 2, &showS);
+  dropChar('P', 70, 20, 2, &showP);
+
+  // Hiện "Clock" ngay bên phải chữ "P"
+  delay(300);
+  fadeInText("Clock", 70 + 18, 26, 150, 1); // nằm cạnh P, size nhỏ hơn
+}
+
+void oledWifiManagerScreen()
+{
+
+  display.clearDisplay();
+  display.fillCircle(3, 3, 2, SH110X_WHITE);
+  display.fillCircle(3, 33, 2, SH110X_WHITE);
+
+  display.setTextSize(1);
   display.setTextColor(SH110X_WHITE);
-  display.setCursor(0, 10);
-  display.println(" ESP Clock");
-  display.setTextColor(SH110X_BLACK, SH110X_WHITE); // 'inverted' text
-  display.setCursor(0, 40);
-  display.println("   Clock");
+
+  display.setCursor(9, 0);
+  display.println("Start Access Point: ");
+
+  WiFi.softAP("ESP Clock", NULL);
+
+  display.setCursor(0, 15);
+  display.println("\"ESP Clock\"");
+
+  IPAddress IP = WiFi.softAPIP();
+
+  display.setCursor(9, 30);
+  display.println("Go to IP: ");
+
+  display.setCursor(0, 45);
+  display.println(IP);
+
+  display.display();
+}
+
+void printLocalTime()
+{
+  struct tm timeinfo;
+  if (!getLocalTime(&timeinfo))
+  {
+    Serial.println("Failed to obtain time");
+    return;
+  }
+  Serial.println(&timeinfo, "%A, %B %d %Y %H:%M:%S");
+  Serial.print("Day of week: ");
+  Serial.println(&timeinfo, "%A");
+  Serial.print("Month: ");
+  Serial.println(&timeinfo, "%B");
+  Serial.print("Day of Month: ");
+  Serial.println(&timeinfo, "%d");
+  Serial.print("Year: ");
+  Serial.println(&timeinfo, "%Y");
+  Serial.print("Hour: ");
+  Serial.println(&timeinfo, "%H");
+  Serial.print("Hour (12 hour format): ");
+  Serial.println(&timeinfo, "%I");
+  Serial.print("Minute: ");
+  Serial.println(&timeinfo, "%M");
+  Serial.print("Second: ");
+  Serial.println(&timeinfo, "%S");
+
+  Serial.println("Time variables");
+  char timeHour[3];
+  strftime(timeHour, 3, "%H", &timeinfo);
+  Serial.println(timeHour);
+  char timeWeekDay[10];
+  strftime(timeWeekDay, 10, "%A", &timeinfo);
+  Serial.println(timeWeekDay);
+  Serial.println();
+}
+
+// Vẽ dấu check nét dày
+void drawThickPixel(int x, int y, int thickness, uint16_t color)
+{
+  for (int dx = -thickness / 2; dx <= thickness / 2; dx++)
+  {
+    for (int dy = -thickness / 2; dy <= thickness / 2; dy++)
+    {
+      display.drawPixel(x + dx, y + dy, color);
+    }
+  }
+}
+
+// Vẽ tất cả các tia đồng loạt, từ từ mọc ra từng đoạn
+void drawRaysWithBurstAnimation(int cx, int cy, int radius, int gap, int rayLength, int rayCount, int stepDelay)
+{
+  float angles[rayCount];
+
+  // Tính góc trước để tránh lặp lại tính toán
+  for (int i = 0; i < rayCount; i++)
+  {
+    angles[i] = (2 * PI / rayCount) * i;
+  }
+
+  // Vẽ từng bước (mỗi bước thêm 1 pixel cho tất cả các tia)
+  for (int step = 0; step <= rayLength; step++)
+  {
+    for (int i = 0; i < rayCount; i++)
+    {
+      float angle = angles[i];
+      int x = cx + cos(angle) * (radius + gap + step);
+      int y = cy + sin(angle) * (radius + gap + step);
+      display.drawPixel(x, y, SH110X_WHITE);
+    }
+    display.display();
+    delay(stepDelay);
+  }
+}
+
+void drawAnimatedX(int cx, int cy, int size, int thickness, int delayMs)
+{
+  // Vẽ đường chéo chính từ trên trái xuống dưới phải
+  for (int i = 0; i <= size; i++)
+  {
+    drawThickPixel(cx - size / 2 + i, cy - size / 2 + i, thickness, SH110X_BLACK);
+    display.display();
+    delay(delayMs);
+  }
+  // Vẽ đường chéo phụ từ trên phải xuống dưới trái
+  for (int i = 0; i <= size; i++)
+  {
+    drawThickPixel(cx + size / 2 - i, cy - size / 2 + i, thickness, SH110X_BLACK);
+    display.display();
+    delay(delayMs);
+  }
+}
+
+void obtainTimeSuccess()
+{
+  display.clearDisplay();
+
+  int centerX = SCREEN_WIDTH / 2;
+  int centerY = SCREEN_HEIGHT / 3;
+  int radius = 15;
+
+  // Bước 1: Vẽ hình tròn trắng
+  display.fillCircle(centerX, centerY, radius, SH110X_WHITE);
+  display.display();
+  delay(500);
+
+  // Bước 2: Vẽ dấu check từ từ
+  int offsetX = 4;
+  int startX = centerX - 12 + offsetX;
+  int startY = centerY - 2;
+  int thickness = 3;
+
+  for (int i = 0; i <= 6; i++)
+  {
+    int x = startX + i;
+    int y = startY + i;
+    drawThickPixel(x, y, thickness, SH110X_BLACK);
+    display.display();
+    delay(30);
+  }
+
+  int midX = startX + 6;
+  int midY = startY + 6;
+  for (int i = 1; i <= 10; i++)
+  {
+    int x = midX + i;
+    int y = midY - i;
+    drawThickPixel(x, y, thickness, SH110X_BLACK);
+    display.display();
+    delay(30);
+  }
+
+  // Bước 3: Animation burst - các tia nhỏ mọc ra đồng thời từ từ
+  delay(150);
+  drawRaysWithBurstAnimation(centerX, centerY, radius, 5, 3, 12, 60);
+  // 12 tia, dài 5 pixel, delay 60ms giữa mỗi bước
+}
+
+void obtainTimeFail()
+{
+  display.clearDisplay();
+
+  int centerX = SCREEN_WIDTH / 2;
+  int centerY = SCREEN_HEIGHT / 3;
+  int radius = 14;
+
+  // Vẽ hình tròn trắng nền
+  display.fillCircle(centerX, centerY, radius, SH110X_WHITE);
+  display.display();
+  delay(500);
+
+  // Vẽ chữ X nét dày, từ từ
+  int size = 12;     // Kích thước chữ X
+  int thickness = 2; // Độ dày nét
+  int delayMs = 30;  // Delay mỗi pixel vẽ
+
+  drawAnimatedX(centerX, centerY, size, thickness, delayMs);
+
+  display.setTextSize(1);
+  display.setTextColor(SH110X_WHITE);
+  display.setCursor(9, 40);
+  display.println("Get time FAIL!");
   display.display();
 }
